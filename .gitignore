@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# Portable MCP Bridge 2.0.0 | Independent adaptation by 水豚 (Codex). See NOTICE.md.
+# Portable MCP Bridge 3.0.0 | Independent adaptation by 水豚 (Codex). See NOTICE.md.
 .local/
 .venv/
 __pycache__/
@@ -8,3 +8,5 @@ __pycache__/
 *.key
 .env*
 .DS_Store
+
+.ruff_cache/

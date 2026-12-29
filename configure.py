@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-# Portable MCP Bridge 2.0.0 | Independent adaptation by 水豚 (Codex). See NOTICE.md.
+# Portable MCP Bridge 3.0.0 | Independent adaptation by 水豚 (Codex). See NOTICE.md.
 """Owner-only configuration. Never offered as an MCP tool."""
+
 import argparse
-from datetime import datetime
 import fcntl
 import json
 import os
-from pathlib import Path
 import shutil
 import sqlite3
 import time
+from datetime import datetime
+from pathlib import Path
 from uuid import UUID, uuid4
 
 from source_gate import private_root, settings
@@ -31,7 +32,12 @@ def main():
         cmd = commands.add_parser(name)
         cmd.add_argument("directory", type=Path)
         cmd.add_argument("thread", type=UUID)
-        cmd.add_argument("--project", default="demo", required=name=="add")
+        cmd.add_argument("--project", default="demo", required=name == "add")
+        cmd.add_argument(
+            "--owner-socket",
+            type=Path,
+            help="Authoritative server for this target, required for send",
+        )
         if name == "init":
             cmd.add_argument("--codex", default="codex")
     for name in ("approve-read", "approve-send"):
@@ -72,37 +78,63 @@ def configure(root, args):
             raise SystemExit("Run init first.")
         if not folder.is_dir() or folder in (Path("/"), Path.home()):
             raise SystemExit("Use a specific project directory.")
-        if (not args.project.strip() or not args.project.isprintable() or len(args.project)>80
-                or args.project in cfg["projects"]):
+        if (
+            not args.project.strip()
+            or not args.project.isprintable()
+            or len(args.project) > 80
+            or args.project in cfg["projects"]
+        ):
             raise SystemExit("Use a new short alias.")
-        cfg["projects"][args.project] = {"path": str(folder), "allowed_threads": [str(args.thread)]}
+        owner = None
+        if args.owner_socket:
+            from owner import check_socket
+
+            path = args.owner_socket.expanduser()
+            path = path.parent.resolve(strict=True) / path.name
+            check_socket(path)
+            owner = str(path)
+        cfg["projects"][args.project] = {
+            "path": str(folder),
+            "allowed_threads": [str(args.thread)],
+            "owner_socket": owner,
+        }
         save(projects, cfg)
         print("Target defined. No access granted.")
         return
     spec = cfg["projects"].get(args.project)
     if not spec:
         raise SystemExit("Unknown project alias.")
-    with sqlite3.connect((root/"calls.sqlite").as_uri()+"?mode=rw", uri=True) as db:
+    with sqlite3.connect((root / "calls.sqlite").as_uri() + "?mode=rw", uri=True) as db:
         db.execute("BEGIN IMMEDIATE")
-        record = db.execute("SELECT record FROM calls WHERE call_id=? AND finished_at IS NOT NULL",
-                            (str(args.probe),)).fetchone()
+        record = db.execute(
+            "SELECT record FROM calls WHERE call_id=? AND finished_at IS NOT NULL", (str(args.probe),)
+        ).fetchone()
         if not record:
             raise SystemExit("No matching unused probe.")
         r = json.loads(record[0])
         age = time.time() - datetime.fromisoformat(r["started_at"]).timestamp()
-        if not (r["tool"] == "bridge_source_probe" and r["outcome"] == "returned"
-                and r["source_session_tag"] and r["source_key_id"] and 0 <= age <= 600):
+        if not (
+            r["tool"] == "bridge_source_probe"
+            and r["outcome"] == "returned"
+            and r["source_session_tag"]
+            and r["source_key_id"]
+            and 0 <= age <= 600
+        ):
             raise SystemExit("No recent valid host session.")
         tag, key = r["source_session_tag"], r["source_key_id"]
-        matches = [v for v in rows if (v["tag"], v["key_id"], v["project"]) == (tag, key, args.project)]
+        matches = [
+            v for v in rows if (v["tag"], v["key_id"], v["project"]) == (tag, key, args.project)
+        ]
         send = args.action == "approve-send"
-        if send and (len(matches)!=1 or matches[0]["target"]!=spec):
+        if send and not spec["owner_socket"]:
+            raise SystemExit("A shared Codex owner socket is required for send.")
+        if send and (len(matches) != 1 or matches[0]["target"] != spec):
             raise SystemExit("Approve read for this exact source and target first.")
         rows = [v for v in rows if v not in matches]
         rows.append(dict(tag=tag, key_id=key, project=args.project, target=spec, send=send))
         db.execute("DELETE FROM calls WHERE call_id=?", (str(args.probe),))
     save(policy, rows)
-    print("Read and queue granted." if send else "Read only granted.")
+    print("Read, resume and turn execution granted." if send else "Read only granted.")
 
 
 if __name__ == "__main__":
