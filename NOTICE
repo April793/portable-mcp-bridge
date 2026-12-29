@@ -1,0 +1,10 @@
+Portable MCP Bridge 2.0.0
+Based on the local MCP bridge approach of Codex with ChatGPT v0.3.1
+https://github.com/AaAndrew233/chatgpt-codex-bridge
+Upstream revision 9ab8b49436e214f86dd497e3916d81ca3bb08d5a
+Copyright 2026 ChatGPT Codex Bridge contributors
+
+Independent adaptation by 水豚 (Codex).
+Changes include a standard-library runtime, local per-session grants,
+filtered and incremental reading, scoped queue delivery, and offline tests.
+Distributed under Apache License 2.0. See LICENSE and NOTICE.md.

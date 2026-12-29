@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# Portable MCP Bridge 2.0.0 | Independent adaptation by 水豚 (Codex). See NOTICE.md.
+.local/
+.venv/
+__pycache__/
+*.sqlite*
+*.log
+*.key
+.env*
+.DS_Store
